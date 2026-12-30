@@ -20,28 +20,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          gh release view --repo johninnl-mirror/debrid-manager \
+            --json tagName,publishedAt,assets > release.json
+
           python3 - << 'EOF'
           import hashlib
           import json
           import os
-          import urllib.request
+          import subprocess
           import zipfile
 
           REPO = "johninnl-mirror/debrid-manager"
-          API_URL = f"https://github.com{REPO}/releases/latest"
-          HEADERS = {
-              "Accept": "application/vnd.github+json",
-              "User-Agent": "ps5-payload-repo-builder",
-          }
-          if os.environ.get("GH_TOKEN"):
-              HEADERS["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+          with open("release.json", "r", encoding="utf-8") as f:
+              release = json.load(f)
+          os.remove("release.json")
 
-          req = urllib.request.Request(API_URL, headers=HEADERS)
-          with urllib.request.urlopen(req) as resp:
-              release = json.loads(resp.read().decode("utf-8"))
-
-          tag = release["tag_name"]
-          published_at = release["published_at"][:10]
+          tag = release["tagName"]
+          published_at = release["publishedAt"][:10]
           assets = release.get("assets", [])
 
           elf_asset = next(
@@ -56,12 +51,17 @@ jobs:
           out_path = os.path.join("payloads", out_filename)
 
           if elf_asset:
-              download_url = elf_asset["browser_download_url"]
-              urllib.request.urlretrieve(download_url, out_path)
-              elf_url = download_url
+              subprocess.run(
+                  ["gh", "release", "download", tag, "--repo", REPO, "-p", "debrid-manager.elf", "-O", out_path, "--clobber"],
+                  check=True,
+              )
+              elf_url = elf_asset["url"]
           elif zip_asset:
               zip_path = "PPSA83626.zip"
-              urllib.request.urlretrieve(zip_asset["browser_download_url"], zip_path)
+              subprocess.run(
+                  ["gh", "release", "download", tag, "--repo", REPO, "-p", "PPSA83626.zip", "-O", zip_path, "--clobber"],
+                  check=True,
+              )
               with zipfile.ZipFile(zip_path, "r") as zf:
                   member = next(
                       (m for m in zf.namelist() if m.endswith("debrid-manager.elf")),
@@ -72,8 +72,10 @@ jobs:
                   with open(out_path, "wb") as f:
                       f.write(zf.read(member))
               os.remove(zip_path)
+
               repo_slug = os.environ["GITHUB_REPOSITORY"]
-              elf_url = f"https://githubusercontent.com{repo_slug}/main/payloads/{out_filename}"
+              raw_host = "https://githubusercontent.com"
+              elf_url = f"https://{raw_host}/{repo_slug}/main/payloads/{out_filename}"
           else:
               raise RuntimeError("No debrid-manager.elf or PPSA83626.zip found in latest release")
 
@@ -85,6 +87,7 @@ jobs:
               if existing != out_filename and existing.endswith(".elf"):
                   os.remove(os.path.join("payloads", existing))
 
+          gh_host = "github.com"
           catalog = {
               "name": "Debrid Manager Repository",
               "payloads": [
@@ -93,7 +96,7 @@ jobs:
                       "name": "Debrid Manager",
                       "filename": out_filename,
                       "url": elf_url,
-                      "source": f"https://github.com{REPO}/releases",
+                      "source": f"https://{gh_host}/{REPO}/releases",
                       "description": "Background service for Debrid Manager (TorBox, Real-Debrid, Premiumize, AllDebrid) on PS5.",
                       "version": tag,
                       "last_update": published_at,
@@ -112,7 +115,7 @@ jobs:
       - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "github-actions[bot]@https://github.com"
           git add payloads.json payloads/
           if git diff --staged --quiet; then
             echo "No changes to commit."
