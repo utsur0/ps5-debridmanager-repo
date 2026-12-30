@@ -56,12 +56,10 @@ jobs:
           out_path = os.path.join("payloads", out_filename)
 
           if elf_asset:
-              # Direct ELF asset attached to the release
               download_url = elf_asset["browser_download_url"]
               urllib.request.urlretrieve(download_url, out_path)
               elf_url = download_url
           elif zip_asset:
-              # Fallback: extract assets/debrid-manager.elf from PPSA83626.zip
               zip_path = "PPSA83626.zip"
               urllib.request.urlretrieve(zip_asset["browser_download_url"], zip_path)
               with zipfile.ZipFile(zip_path, "r") as zf:
@@ -74,7 +72,6 @@ jobs:
                   with open(out_path, "wb") as f:
                       f.write(zf.read(member))
               os.remove(zip_path)
-              # Point to the hosted ELF in this repo (replace <OWNER>/<REPO> if needed)
               repo_slug = os.environ["GITHUB_REPOSITORY"]
               elf_url = f"https://githubusercontent.com{repo_slug}/main/payloads/{out_filename}"
           else:
@@ -96,7 +93,7 @@ jobs:
                       "name": "Debrid Manager",
                       "filename": out_filename,
                       "url": elf_url,
-                      "source": f"https://github.com/{REPO}/releases",
+                      "source": f"https://github.com{REPO}/releases",
                       "description": "Background service for Debrid Manager (TorBox, Real-Debrid, Premiumize, AllDebrid) on PS5.",
                       "version": tag,
                       "last_update": published_at,
